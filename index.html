@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>My Practice Site</title>
+  <style>
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      max-width: 720px;
+      margin: 24px auto;
+      padding: 0 16px;
+      line-height: 1.5;
+    }
+    #mode-banner {
+      padding: 12px 14px;
+      font-weight: 700;
+      background: #eef2ff;
+      color: #1e3a8a;
+      border-radius: 8px;
+      margin-bottom: 20px;
+    }
+    #owner-panel {
+      display: none;
+      margin-top: 24px;
+      padding: 16px;
+      border: 2px dashed #16a34a;
+      border-radius: 8px;
+      background: #f0fdf4;
+    }
+    input {
+      padding: 8px;
+      margin: 6px 6px 6px 0;
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+    }
+    button {
+      padding: 8px 12px;
+      border: 0;
+      border-radius: 6px;
+      background: #1d4ed8;
+      color: #fff;
+      cursor: pointer;
+    }
+    button.secondary {
+      background: #334155;
+    }
+  </style>
+</head>
+<body>
+  <div id="mode-banner">
+    <span id="mode-text">🌐 Public View (Aam logon ke liye)</span>
+    <button id="login-btn" onclick="ownerLogin()" style="margin-left:10px;">Owner Login</button>
+    <button id="logout-btn" class="secondary" onclick="ownerLogout()" style="margin-left:10px; display:none;">Logout</button>
+  </div>
+
+  <h1 id="site-title">Meri Practice Website</h1>
+  <p id="site-notice">Welcome! Yeh site sabke liye khuli hai.</p>
+
+  <div id="owner-panel">
+    <h3>🔑 Owner Control Panel</h3>
+    <div>
+      <input id="new-title" type="text" placeholder="Naya title likhein" />
+      <button onclick="updateTitle()">Update Title</button>
+    </div>
+    <div>
+      <input id="new-notice" type="text" placeholder="Naya notice likhein" />
+      <button onclick="updateNotice()">Update Notice</button>
+    </div>
+  </div>
+
+  <script>
+    const OWNER_PIN = "2026";
+
+    function ownerLogin() {
+      const pin = prompt("Owner PIN daalein (demo: 2026):");
+      if (pin === OWNER_PIN) {
+        document.getElementById("mode-banner").style.background = "#dcfce7";
+        document.getElementById("mode-banner").style.color = "#166534";
+        document.getElementById("mode-text").textContent = "👑 Owner Mode Active (Full Control)";
+        document.getElementById("owner-panel").style.display = "block";
+        document.getElementById("login-btn").style.display = "none";
+        document.getElementById("logout-btn").style.display = "inline-block";
+      } else if (pin !== null) {
+        alert("Galat PIN! Abhi Public View mein hain.");
+      }
+    }
+
+    function ownerLogout() {
+      document.getElementById("mode-banner").style.background = "#eef2ff";
+      document.getElementById("mode-banner").style.color = "#1e3a8a";
+      document.getElementById("mode-text").textContent = "🌐 Public View (Aam logon ke liye)";
+      document.getElementById("owner-panel").style.display = "none";
+      document.getElementById("login-btn").style.display = "inline-block";
+      document.getElementById("logout-btn").style.display = "none";
+    }
+
+    function updateTitle() {
+      const val = document.getElementById("new-title").value.trim();
+      if (val) {
+        document.getElementById("site-title").textContent = val;
+        document.title = val;
+      }
+    }
+
+    function updateNotice() {
+      const val = document.getElementById("new-notice").value.trim();
+      if (val) document.getElementById("site-notice").textContent = val;
+    }
+  </script>
+</body>
+</html>

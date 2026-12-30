@@ -1,0 +1,987 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Masjid an-Nabawi & Masjid al-Haram — Cinematic Drone Simulator</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+  <style>
+    * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%;
+      overflow: hidden; background: #121518;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      color: #f3f4f6;
+      touch-action: none;
+    }
+    canvas#webgl-canvas {
+      display: block; width: 100%; height: 100%;
+    }
+    .mono { font-family: 'JetBrains Mono', monospace; }
+    .hud-glass {
+      background: rgba(14, 18, 22, 0.56);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.25);
+    }
+    .hud-btn { transition: all 0.2s ease; }
+    .hud-btn:hover {
+      background: rgba(255, 255, 255, 0.14);
+      border-color: rgba(255, 255, 255, 0.28);
+    }
+    .hud-btn.active {
+      background: rgba(45, 98, 69, 0.82);
+      border-color: rgba(134, 204, 165, 0.55);
+      color: #ffffff;
+    }
+    .rec-dot { animation: pulse-rec 1.2s infinite ease-in-out; }
+    @keyframes pulse-rec {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.25; }
+    }
+    #joystick-zone {
+      position: relative; width: 112px; height: 112px;
+      border-radius: 9999px;
+      background: rgba(14, 18, 22, 0.45);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      backdrop-filter: blur(8px);
+      touch-action: none;
+    }
+    #joystick-knob {
+      position: absolute; width: 44px; height: 44px;
+      border-radius: 9999px;
+      background: rgba(255, 255, 255, 0.28);
+      border: 1px solid rgba(255, 255, 255, 0.5);
+      top: 50%; left: 50%;
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+    }
+    ::-webkit-scrollbar { width: 4px; height: 4px; }
+    ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.2); border-radius: 4px; }
+  </style>
+</head>
+<body>
+
+  <canvas id="webgl-canvas"></canvas>
+
+  <!-- Loading Overlay -->
+  <div id="loading-screen" class="fixed inset-0 z-50 flex flex-col items-center justify-center bg-[#0f1316] transition-opacity duration-500">
+    <div class="w-16 h-16 rounded-2xl border border-emerald-700/50 bg-emerald-950/40 flex items-center justify-center mb-6 shadow-2xl">
+      <i class="fa-solid fa-mosque text-2xl text-emerald-400"></i>
+    </div>
+    <h1 class="text-xl sm:text-2xl font-light tracking-[0.22em] text-white uppercase mb-1">Masjid an-Nabawi</h1>
+    <p class="text-xs tracking-[0.18em] text-neutral-400 uppercase mb-8">& Masjid al-Haram Simulator</p>
+    <div class="w-64 h-1 bg-white/10 rounded-full overflow-hidden mb-3">
+      <div id="loading-bar" class="h-full bg-[#3a7d58] transition-all duration-300" style="width: 15%"></div>
+    </div>
+    <p id="loading-text" class="text-[11px] mono text-neutral-400">Initializing WebGL renderer...</p>
+  </div>
+
+  <!-- Start / Pause Overlay -->
+  <div id="start-overlay" class="fixed inset-0 z-40 hidden flex items-center justify-center bg-black/45 backdrop-blur-sm p-4">
+    <div class="hud-glass rounded-2xl max-w-md w-full p-7 text-center">
+      <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-950/60 border border-emerald-700/40 text-emerald-300 text-[10px] tracking-[0.16em] uppercase mb-4">
+        <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span> Open World Dual Region
+      </div>
+      <h2 id="overlay-title" class="text-2xl font-light tracking-wide text-white mb-2">Masjid an-Nabawi</h2>
+      <p id="overlay-subtitle" class="text-xs text-neutral-300 leading-relaxed mb-6">
+        Explore Madinah (Masjid an-Nabawi) and Makkah (Masjid al-Haram) with a free-flight virtual cinema drone, living NPCs, and natural architectural lighting.
+      </p>
+      <div class="grid grid-cols-2 gap-2 text-left text-[11px] text-neutral-300 bg-black/25 rounded-xl p-3.5 mb-6 border border-white/5">
+        <div><span class="mono text-white font-medium">WASD</span> Fly horizontally</div>
+        <div><span class="mono text-white font-medium">Mouse Drag</span> Look around</div>
+        <div><span class="mono text-white font-medium">Space / Shift</span> Up / Down</div>
+        <div><span class="mono text-white font-medium">Scroll</span> Zoom (FOV)</div>
+        <div><span class="mono text-white font-medium">H</span> Hover Altitude Lock</div>
+        <div><span class="mono text-white font-medium">C / R</span> Preset / Reset</div>
+      </div>
+      <button id="btn-start" class="w-full py-3 rounded-xl bg-[#2d6245] hover:bg-[#357351] text-white text-sm font-medium tracking-wide transition shadow-lg border border-emerald-400/30">
+        <i class="fa-solid fa-play mr-2 text-xs"></i> Start Exploration
+      </button>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="fixed top-20 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 transition-opacity duration-300 hud-glass px-4 py-2 rounded-full text-xs text-white flex items-center gap-2">
+    <i class="fa-solid fa-circle-info text-emerald-400"></i>
+    <span id="toast-msg">Ready</span>
+  </div>
+
+  <!-- Region Travel Fade Overlay -->
+  <div id="travel-overlay" class="fixed inset-0 z-50 pointer-events-none bg-[#0b0f13] opacity-0 transition-opacity duration-500 flex flex-col items-center justify-center">
+    <i class="fa-solid fa-plane text-2xl text-emerald-400 mb-3"></i>
+    <div id="travel-title" class="text-lg font-light tracking-[0.2em] uppercase text-white">Traveling to Makkah</div>
+    <div class="text-[11px] mono text-neutral-400 mt-1">Approx. 450 km flight simulation...</div>
+  </div>
+
+  <!-- MAIN HUD -->
+  <div id="hud" class="fixed inset-0 z-20 pointer-events-none flex flex-col justify-between p-3 sm:p-4">
+
+    <!-- TOP BAR -->
+    <div class="flex items-start justify-between gap-3">
+      <!-- Left: Title & Region Switcher -->
+      <div class="pointer-events-auto flex flex-col gap-2">
+        <div class="hud-glass rounded-xl px-3.5 py-2 flex items-center gap-3">
+          <div class="w-2 h-2 rounded-full bg-[#3a7d58]"></div>
+          <div>
+            <div id="hud-region-title" class="text-xs font-medium tracking-wider uppercase text-white leading-tight">Madinah — Masjid an-Nabawi</div>
+            <div id="hud-mode-label" class="text-[10px] text-neutral-300 tracking-wide">Free-Flight Exploration</div>
+          </div>
+          <div class="h-5 w-px bg-white/15 mx-1"></div>
+          <div class="flex items-center gap-2 text-[11px] mono">
+            <span class="hidden sm:flex items-center gap-1 text-emerald-300" title="Active NPCs">
+              <i class="fa-solid fa-users text-[10px]"></i>
+              <span id="npc-count-display">0</span>
+            </span>
+            <span id="rec-indicator" class="hidden items-center gap-1.5 text-red-400 font-medium">
+              <span class="w-2 h-2 rounded-full bg-red-500 rec-dot"></span>
+              <span id="rec-timer">00:00</span>
+            </span>
+            <span id="battery-display" class="flex items-center gap-1 text-neutral-200">
+              <i class="fa-solid fa-battery-three-quarters text-emerald-400 text-[10px]"></i>
+              <span id="battery-pct">94%</span>
+            </span>
+          </div>
+        </div>
+        <!-- Region & Speed Bar -->
+        <div class="hud-glass rounded-xl p-1 flex items-center gap-1 w-fit">
+          <button id="btn-region-madinah" class="hud-btn active rounded-lg px-2.5 py-1 text-[10px] border border-white/10">
+            <i class="fa-solid fa-mosque mr-1"></i>Madinah
+          </button>
+          <button id="btn-region-makkah" class="hud-btn rounded-lg px-2.5 py-1 text-[10px] border border-white/10">
+            <i class="fa-solid fa-kaaba mr-1"></i>Makkah
+          </button>
+          <div class="h-4 w-px bg-white/15 mx-0.5"></div>
+          <button id="btn-hover" title="Hover Altitude Lock (H)" class="hud-btn rounded-lg px-2 py-1 text-[10px] border border-white/10">
+            <i class="fa-solid fa-anchor mr-1"></i>Hover
+          </button>
+          <input id="speed-slider" type="range" min="15" max="120" value="42" title="Flight Speed" class="w-16 accent-emerald-500 mx-1 cursor-pointer">
+        </div>
+      </div>
+
+      <!-- Right: Quick Actions -->
+      <div class="pointer-events-auto flex items-center gap-1.5 flex-wrap justify-end">
+        <button id="btn-record" title="Record Simulation" class="hud-glass hud-btn rounded-xl px-2.5 py-2 text-[11px] text-neutral-200 flex items-center gap-1.5">
+          <i class="fa-solid fa-circle text-[9px] text-red-400"></i><span class="hidden sm:inline">Rec</span>
+        </button>
+        <button id="btn-screenshot" title="Capture Screenshot" class="hud-glass hud-btn rounded-xl px-2.5 py-2 text-[11px] text-neutral-200 flex items-center gap-1.5">
+          <i class="fa-solid fa-camera text-[10px]"></i><span class="hidden sm:inline">Photo</span>
+        </button>
+        <button id="btn-reset" title="Reset Position (R)" class="hud-glass hud-btn rounded-xl px-2.5 py-2 text-[11px] text-neutral-200 flex items-center gap-1.5">
+          <i class="fa-solid fa-rotate-left text-[10px]"></i>
+        </button>
+        <button id="btn-pause" title="Pause (P)" class="hud-glass hud-btn rounded-xl px-2.5 py-2 text-[11px] text-neutral-200 flex items-center gap-1.5">
+          <i class="fa-solid fa-pause text-[10px]"></i>
+        </button>
+      </div>
+    </div>
+
+    <!-- CENTER SUBTLE RETICLE -->
+    <div class="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 pointer-events-none opacity-35">
+      <svg width="36" height="36" viewBox="0 0 36 36" fill="none">
+        <line x1="18" y1="6" x2="18" y2="12" stroke="white" stroke-width="1"/>
+        <line x1="18" y1="24" x2="18" y2="30" stroke="white" stroke-width="1"/>
+        <line x1="6" y1="18" x2="12" y2="18" stroke="white" stroke-width="1"/>
+        <line x1="24" y1="18" x2="30" y2="18" stroke="white" stroke-width="1"/>
+        <circle cx="18" cy="18" r="1.2" fill="white"/>
+      </svg>
+    </div>
+
+    <!-- BOTTOM AREA -->
+    <div class="flex flex-col gap-2">
+      <!-- Mobile Touch Controls -->
+      <div id="mobile-controls" class="flex sm:hidden items-end justify-between px-1 pb-1 pointer-events-none">
+        <div id="joystick-zone" class="pointer-events-auto">
+          <div id="joystick-knob"></div>
+        </div>
+        <div class="flex flex-col gap-2 pointer-events-auto">
+          <button id="btn-ascend" class="hud-glass active:bg-white/20 w-12 h-12 rounded-full flex items-center justify-center text-white text-sm">
+            <i class="fa-solid fa-arrow-up"></i>
+          </button>
+          <button id="btn-descend" class="hud-glass active:bg-white/20 w-12 h-12 rounded-full flex items-center justify-center text-white text-sm">
+            <i class="fa-solid fa-arrow-down"></i>
+          </button>
+        </div>
+      </div>
+
+      <!-- Telemetry + Camera Presets -->
+      <div class="flex items-end justify-between gap-3 flex-wrap sm:flex-nowrap">
+        <div class="pointer-events-auto flex items-end gap-2">
+          <div class="hud-glass rounded-xl p-1.5 hidden md:block">
+            <canvas id="minimap" width="110" height="110" class="rounded-lg block"></canvas>
+          </div>
+          <div class="hud-glass rounded-xl px-3.5 py-2.5 grid grid-cols-3 sm:grid-cols-5 gap-x-4 gap-y-1.5 text-[10px] mono">
+            <div><div class="text-neutral-400 uppercase tracking-wider text-[9px]">Alt</div><div id="tel-alt" class="text-white text-xs font-medium">68.0m</div></div>
+            <div><div class="text-neutral-400 uppercase tracking-wider text-[9px]">Hdg</div><div id="tel-hdg" class="text-white text-xs font-medium">315°</div></div>
+            <div><div class="text-neutral-400 uppercase tracking-wider text-[9px]">Pitch</div><div id="tel-pitch" class="text-white text-xs font-medium">-20°</div></div>
+            <div class="hidden sm:block"><div class="text-neutral-400 uppercase tracking-wider text-[9px]">Spd</div><div id="tel-spd" class="text-white text-xs font-medium">0.0 m/s</div></div>
+            <div class="hidden sm:block"><div class="text-neutral-400 uppercase tracking-wider text-[9px]">FOV</div><div id="tel-zoom" class="text-white text-xs font-medium">50°</div></div>
+          </div>
+        </div>
+
+        <div class="pointer-events-auto hud-glass rounded-xl p-2 flex flex-col gap-1.5 max-w-full overflow-x-auto">
+          <div class="flex items-center gap-1 flex-nowrap">
+            <span class="text-[9px] uppercase tracking-wider text-neutral-400 px-1.5 shrink-0"><i class="fa-solid fa-video mr-1"></i>Cam</span>
+            <button data-preset="0" class="preset-btn hud-btn active rounded-lg px-2 py-1 text-[10px] border border-white/10 shrink-0">1. Overview</button>
+            <button data-preset="1" class="preset-btn hud-btn rounded-lg px-2 py-1 text-[10px] border border-white/10 shrink-0">2. Dome</button>
+            <button data-preset="2" class="preset-btn hud-btn rounded-lg px-2 py-1 text-[10px] border border-white/10 shrink-0">3. Minaret</button>
+            <button data-preset="3" class="preset-btn hud-btn rounded-lg px-2 py-1 text-[10px] border border-white/10 shrink-0">4. Courtyard</button>
+            <button data-preset="4" class="preset-btn hud-btn rounded-lg px-2 py-1 text-[10px] border border-white/10 shrink-0">5. Low</button>
+            <button data-preset="5" class="preset-btn hud-btn rounded-lg px-2 py-1 text-[10px] border border-white/10 shrink-0">6. Aerial</button>
+          </div>
+          <div class="flex items-center gap-1 flex-nowrap justify-between">
+            <div class="flex items-center gap-1">
+              <span class="text-[9px] uppercase tracking-wider text-neutral-400 px-1.5 shrink-0"><i class="fa-solid fa-sun mr-1"></i>Env</span>
+              <button data-env="morning" class="env-btn hud-btn active rounded-lg px-2 py-1 text-[10px] border border-white/10 shrink-0">Morning</button>
+              <button data-env="golden" class="env-btn hud-btn rounded-lg px-2 py-1 text-[10px] border border-white/10 shrink-0">Golden</button>
+              <button data-env="cloudy" class="env-btn hud-btn rounded-lg px-2 py-1 text-[10px] border border-white/10 shrink-0">Cloudy</button>
+              <button data-env="blue" class="env-btn hud-btn rounded-lg px-2 py-1 text-[10px] border border-white/10 shrink-0">Blue Hr</button>
+              <button data-env="night" class="env-btn hud-btn rounded-lg px-2 py-1 text-[10px] border border-white/10 shrink-0">Night</button>
+            </div>
+            <select id="quality-select" class="ml-2 bg-black/40 border border-white/15 rounded-lg px-2 py-1 text-[10px] text-neutral-200 outline-none cursor-pointer">
+              <option value="high">High</option>
+              <option value="medium" selected>Medium</option>
+              <option value="low">Low</option>
+            </select>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script>
+    const canvas = document.getElementById('webgl-canvas');
+    let renderer, scene, camera;
+    let sunLight, hemiLight, fillLight, nightGroup = new THREE.Group();
+    let cloudsGroup = new THREE.Group();
+    let clock = new THREE.Clock();
+    let isPaused = true;
+    let isRecording = false;
+    let recStartTime = 0;
+    let batteryLevel = 94.0;
+    let currentEnv = 'morning';
+    let currentPresetIdx = 0;
+    let currentRegion = 'madinah';
+    let hoverLocked = false;
+    let madinahGroup = new THREE.Group();
+    let makkahGroup = new THREE.Group();
+    let npcList = [];
+    let npcGroup = new THREE.Group();
+    let waterStations = [];
+
+    const drone = {
+      position: new THREE.Vector3(145, 68, 155),
+      velocity: new THREE.Vector3(),
+      yaw: THREE.MathUtils.degToRad(42),
+      pitch: THREE.MathUtils.degToRad(-20),
+      roll: 0,
+      targetYaw: THREE.MathUtils.degToRad(42),
+      targetPitch: THREE.MathUtils.degToRad(-20),
+      targetFov: 50,
+      fov: 50,
+      maxSpeed: 68,
+      accel: 54,
+      drag: 3.4,
+      transitioning: false,
+      transitionTime: 0,
+      transitionDuration: 1.8,
+      startPos: new THREE.Vector3(),
+      endPos: new THREE.Vector3(),
+      startYaw: 0, endYaw: 0,
+      startPitch: 0, endPitch: 0,
+      startFov: 50, endFov: 50
+    };
+
+    const keys = {};
+    const mobileInput = { x: 0, y: 0, up: false, down: false };
+    let isDragging = false, lastPointerX = 0, lastPointerY = 0;
+
+    const CAMERA_PRESETS = [
+      { name: "Wide Architectural Overview", pos: new THREE.Vector3(145, 68, 155), lookAt: new THREE.Vector3(0, 12, -10), fov: 50 },
+      { name: "Green Dome Close-Up", pos: new THREE.Vector3(78, 42, 72), lookAt: new THREE.Vector3(38, 28, 30), fov: 38 },
+      { name: "Minaret Perspective", pos: new THREE.Vector3(-92, 46, 118), lookAt: new THREE.Vector3(-62, 54, 62), fov: 45 },
+      { name: "Courtyard Panoramic View", pos: new THREE.Vector3(0, 18, 138), lookAt: new THREE.Vector3(0, 10, 0), fov: 62 },
+      { name: "Low-Altitude Architectural View", pos: new THREE.Vector3(58, 7.5, 110), lookAt: new THREE.Vector3(24, 15, 22), fov: 54 },
+      { name: "High-Altitude Establishing View", pos: new THREE.Vector3(-190, 145, 210), lookAt: new THREE.Vector3(0, 8, 0), fov: 46 }
+    ];
+
+    const ENV_PRESETS = {
+      morning: { skyTop: 0x5c8ab8, skyHorizon: 0xdce6ef, fogColor: 0xd8e2ea, fogDensity: 0.0014, sunColor: 0xfff5e4, sunIntensity: 1.85, sunPos: new THREE.Vector3(160, 145, 110), hemiSky: 0xcbe0f5, hemiGround: 0x9b9282, hemiIntensity: 0.72, fillIntensity: 0.25, exposure: 1.0, nightLights: 0.0 },
+      golden: { skyTop: 0x4b6a8e, skyHorizon: 0xe6b88a, fogColor: 0xdfb996, fogDensity: 0.0017, sunColor: 0xffcfa0, sunIntensity: 2.05, sunPos: new THREE.Vector3(-190, 48, 130), hemiSky: 0xd8c3b0, hemiGround: 0x6b5d4d, hemiIntensity: 0.62, fillIntensity: 0.2, exposure: 1.02, nightLights: 0.15 },
+      cloudy: { skyTop: 0x8f9ba6, skyHorizon: 0xd2d7dc, fogColor: 0xcfd4d9, fogDensity: 0.0018, sunColor: 0xeff2f5, sunIntensity: 0.95, sunPos: new THREE.Vector3(90, 190, 80), hemiSky: 0xdbe0e5, hemiGround: 0x8c877f, hemiIntensity: 0.98, fillIntensity: 0.35, exposure: 1.0, nightLights: 0.0 },
+      blue: { skyTop: 0x16243b, skyHorizon: 0x4d5d7a, fogColor: 0x35435c, fogDensity: 0.0020, sunColor: 0x9bb2d4, sunIntensity: 0.55, sunPos: new THREE.Vector3(-150, 42, -90), hemiSky: 0x4d6488, hemiGround: 0x2b2926, hemiIntensity: 0.58, fillIntensity: 0.18, exposure: 1.05, nightLights: 0.65 },
+      night: { skyTop: 0x090e17, skyHorizon: 0x1b2433, fogColor: 0x161d29, fogDensity: 0.0022, sunColor: 0x8ba3c7, sunIntensity: 0.32, sunPos: new THREE.Vector3(100, 130, -80), hemiSky: 0x28354a, hemiGround: 0x1a1816, hemiIntensity: 0.38, fillIntensity: 0.12, exposure: 1.08, nightLights: 1.0 }
+    };
+
+    function createMarbleTexture() {
+      const c = document.createElement('canvas'); c.width = 512; c.height = 512;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#ece9e1'; ctx.fillRect(0, 0, 512, 512);
+      for (let i = 0; i < 40; i++) {
+        ctx.strokeStyle = `rgba(170,165,155,${0.06 + Math.random() * 0.08})`;
+        ctx.lineWidth = 1 + Math.random() * 2;
+        ctx.beginPath();
+        let x = Math.random() * 512, y = Math.random() * 512;
+        ctx.moveTo(x, y);
+        for (let s = 0; s < 5; s++) { x += (Math.random() - 0.5) * 90; y += (Math.random() - 0.5) * 90; ctx.lineTo(x, y); }
+        ctx.stroke();
+      }
+      ctx.strokeStyle = 'rgba(155,148,136,0.35)'; ctx.lineWidth = 2;
+      for (let g = 0; g <= 512; g += 64) {
+        ctx.beginPath(); ctx.moveTo(g, 0); ctx.lineTo(g, 512); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(0, g); ctx.lineTo(512, g); ctx.stroke();
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = THREE.RepeatWrapping; tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(28, 28);
+      return tex;
+    }
+
+    function createWallTexture() {
+      const c = document.createElement('canvas'); c.width = 512; c.height = 512;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#e5ded0'; ctx.fillRect(0, 0, 512, 512);
+      for (let y = 0; y < 512; y += 32) {
+        ctx.fillStyle = (y / 32) % 2 === 0 ? 'rgba(255,255,255,0.14)' : 'rgba(165,152,130,0.08)';
+        ctx.fillRect(0, y, 512, 32);
+        ctx.fillStyle = 'rgba(120,110,95,0.14)'; ctx.fillRect(0, y, 512, 1.5);
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = THREE.RepeatWrapping; tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(4, 1);
+      return tex;
+    }
+
+    function createGreenDomeTexture() {
+      const c = document.createElement('canvas'); c.width = 512; c.height = 512;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#2b5f42'; ctx.fillRect(0, 0, 512, 512);
+      for (let x = 0; x < 512; x += 24) {
+        ctx.fillStyle = `rgba(18,45,30,${0.04 + Math.random() * 0.05})`;
+        ctx.fillRect(x, 0, 2, 512);
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = THREE.RepeatWrapping; tex.wrapT = THREE.RepeatWrapping;
+      return tex;
+    }
+
+    function createBuildingWindowTexture() {
+      const c = document.createElement('canvas'); c.width = 256; c.height = 256;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#d8ccb8'; ctx.fillRect(0, 0, 256, 256);
+      for (let y = 16; y < 248; y += 32) {
+        for (let x = 14; x < 246; x += 28) {
+          ctx.fillStyle = '#4c545c'; ctx.fillRect(x, y, 16, 18);
+          ctx.strokeStyle = '#b9ab96'; ctx.lineWidth = 1.5; ctx.strokeRect(x, y, 16, 18);
+        }
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = THREE.RepeatWrapping; tex.wrapT = THREE.RepeatWrapping;
+      return tex;
+    }
+
+    let skyMat;
+    function createSkyDome() {
+      const geo = new THREE.SphereGeometry(950, 32, 20);
+      skyMat = new THREE.ShaderMaterial({
+        side: THREE.BackSide, depthWrite: false,
+        uniforms: {
+          topColor: { value: new THREE.Color(0x5c8ab8) },
+          bottomColor: { value: new THREE.Color(0xdce6ef) },
+          offset: { value: 30 }, exponent: { value: 0.65 }
+        },
+        vertexShader: `varying vec3 vWorldPosition; void main() { vec4 wp = modelMatrix * vec4(position, 1.0); vWorldPosition = wp.xyz; gl_Position = projectionMatrix * viewMatrix * wp; }`,
+        fragmentShader: `uniform vec3 topColor; uniform vec3 bottomColor; uniform float offset; uniform float exponent; varying vec3 vWorldPosition; void main() { float h = normalize(vWorldPosition + vec3(0.0, offset, 0.0)).y; gl_FragColor = vec4(mix(bottomColor, topColor, max(pow(max(h, 0.0), exponent), 0.0)), 1.0); }`
+      });
+      scene.add(new THREE.Mesh(geo, skyMat));
+    }
+
+    function createClouds() {
+      const cloudMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.28, depthWrite: false });
+      for (let i = 0; i < 14; i++) {
+        const g = new THREE.Group();
+        for (let p = 0; p < 3; p++) {
+          const m = new THREE.Mesh(new THREE.SphereGeometry(22 + Math.random() * 18, 8, 6), cloudMat);
+          m.scale.set(1.8, 0.28, 1.1);
+          m.position.set((p - 1) * 28, Math.random() * 4, (Math.random() - 0.5) * 16);
+          g.add(m);
+        }
+        g.position.set((Math.random() - 0.5) * 650, 155 + Math.random() * 45, (Math.random() - 0.5) * 650);
+        cloudsGroup.add(g);
+      }
+      scene.add(cloudsGroup);
+    }
+
+    function buildMadinah() {
+      const marbleTex = createMarbleTexture();
+      const wallTex = createWallTexture();
+      const greenDomeTex = createGreenDomeTexture();
+      const bldgTex = createBuildingWindowTexture();
+
+      const matCourtyard = new THREE.MeshStandardMaterial({ map: marbleTex, color: 0xf0ede6, roughness: 0.52, metalness: 0.04 });
+      const matMarbleWall = new THREE.MeshStandardMaterial({ map: wallTex, color: 0xede7db, roughness: 0.65, metalness: 0.02 });
+      const matCreamStone = new THREE.MeshStandardMaterial({ color: 0xdfd6c5, roughness: 0.72 });
+      const matDarkGranite = new THREE.MeshStandardMaterial({ color: 0x5c5852, roughness: 0.58 });
+      const matBronze = new THREE.MeshStandardMaterial({ color: 0x6d5b42, roughness: 0.45, metalness: 0.55 });
+      const matGreenDome = new THREE.MeshStandardMaterial({ map: greenDomeTex, color: 0x2f6848, roughness: 0.64, metalness: 0.05 });
+      const matGoldFinial = new THREE.MeshStandardMaterial({ color: 0xb89c5e, roughness: 0.38, metalness: 0.72 });
+      const matArchInterior = new THREE.MeshStandardMaterial({ color: 0x3b352c, roughness: 0.9 });
+      const matUmbrellaFabric = new THREE.MeshStandardMaterial({ color: 0xf1ece1, roughness: 0.85, side: THREE.DoubleSide });
+      const matUmbrellaTrim = new THREE.MeshStandardMaterial({ color: 0x768594, roughness: 0.78 });
+      const matBldg = new THREE.MeshStandardMaterial({ map: bldgTex, color: 0xe3d8c5, roughness: 0.82 });
+
+      // Piazza & Ground
+      const piazza = new THREE.Mesh(new THREE.BoxGeometry(580, 1, 580), matCourtyard);
+      piazza.position.y = -0.5; piazza.receiveShadow = true; madinahGroup.add(piazza);
+
+      const outerGround = new THREE.Mesh(new THREE.PlaneGeometry(2400, 2400), new THREE.MeshStandardMaterial({ color: 0xc8bfa8, roughness: 0.95 }));
+      outerGround.rotation.x = -Math.PI / 2; outerGround.position.y = -0.6; madinahGroup.add(outerGround);
+
+      // Main Mosque Structure
+      const hallW = 148, hallD = 128, hallH = 14.5;
+      const plinth = new THREE.Mesh(new THREE.BoxGeometry(hallW + 6, 1.4, hallD + 6), matCreamStone);
+      plinth.position.y = 0.7; plinth.receiveShadow = true; madinahGroup.add(plinth);
+
+      const mainHall = new THREE.Mesh(new THREE.BoxGeometry(hallW, hallH, hallD), matMarbleWall);
+      mainHall.position.y = 1.4 + hallH / 2; mainHall.castShadow = true; mainHall.receiveShadow = true; madinahGroup.add(mainHall);
+
+      const parapet = new THREE.Mesh(new THREE.BoxGeometry(hallW + 1.8, 2.2, hallD + 1.8), matCreamStone);
+      parapet.position.y = 1.4 + hallH + 1.1; parapet.castShadow = true; madinahGroup.add(parapet);
+
+      // Facade Arches
+      function addFacadeArches(count, span, zPos, isZ, rotSign) {
+        const spacing = span / count;
+        for (let i = 0; i < count; i++) {
+          const offset = -span / 2 + spacing * (i + 0.5);
+          const grp = new THREE.Group();
+          const recess = new THREE.Mesh(new THREE.BoxGeometry(spacing * 0.56, 8.8, 1.4), matArchInterior);
+          recess.position.y = 4.6; grp.add(recess);
+          const arch = new THREE.Mesh(new THREE.CylinderGeometry(spacing * 0.28, spacing * 0.28, 1.4, 12, 1, false, 0, Math.PI), matArchInterior);
+          arch.rotation.z = Math.PI / 2; arch.rotation.y = Math.PI / 2; arch.position.y = 9.0; grp.add(arch);
+          if (isZ) grp.position.set(offset, 1.4, zPos * rotSign);
+          else { grp.position.set(zPos * rotSign, 1.4, offset); grp.rotation.y = Math.PI / 2; }
+          madinahGroup.add(grp);
+        }
+      }
+      addFacadeArches(14, hallW - 8, hallD / 2, true, 1);
+      addFacadeArches(14, hallW - 8, hallD / 2, true, -1);
+      addFacadeArches(12, hallD - 8, hallW / 2, false, 1);
+      addFacadeArches(12, hallD - 8, hallW / 2, false, -1);
+
+      // Grand Entrances
+      function addGrandEntrance(x, z, rotY) {
+        const g = new THREE.Group();
+        const portal = new THREE.Mesh(new THREE.BoxGeometry(22, 19, 6), matMarbleWall);
+        portal.position.y = 9.5; portal.castShadow = true; g.add(portal);
+        for (let d = -1; d <= 1; d++) {
+          const door = new THREE.Mesh(new THREE.BoxGeometry(4.2, 7.8, 0.8), matBronze);
+          door.position.set(d * 5.8, 4.2, 3.0); g.add(door);
+        }
+        g.position.set(x, 1.4, z); g.rotation.y = rotY; madinahGroup.add(g);
+      }
+      addGrandEntrance(0, hallD / 2 + 1.5, 0);
+      addGrandEntrance(0, -hallD / 2 - 1.5, Math.PI);
+      addGrandEntrance(hallW / 2 + 1.5, 0, Math.PI / 2);
+      addGrandEntrance(-hallW / 2 - 1.5, 0, -Math.PI / 2);
+
+      // Sliding Roof Domes
+      const smallDomeGeo = new THREE.SphereGeometry(4.8, 12, 10, 0, Math.PI * 2, 0, Math.PI / 2);
+      for (let gx = -52; gx <= 52; gx += 26) {
+        for (let gz = -44; gz <= 44; gz += 22) {
+          if (gx > 15 && gz > 10) continue;
+          const sd = new THREE.Mesh(smallDomeGeo, matCreamStone);
+          sd.position.set(gx, 1.4 + hallH + 2.8, gz); sd.castShadow = true; madinahGroup.add(sd);
+        }
+      }
+
+      // Iconic Green Dome (Qubbat al-Khadra)
+      const domeGroup = new THREE.Group();
+      const drumSquare = new THREE.Mesh(new THREE.BoxGeometry(20, 6.2, 20), matMarbleWall);
+      drumSquare.position.y = 3.1; drumSquare.castShadow = true; domeGroup.add(drumSquare);
+      const drumOct = new THREE.Mesh(new THREE.CylinderGeometry(9.6, 10.2, 5.5, 8), matCreamStone);
+      drumOct.position.y = 8.4; drumOct.castShadow = true; domeGroup.add(drumOct);
+
+      const pts = [];
+      for (let i = 0; i <= 24; i++) {
+        const t = i / 24, a = t * (Math.PI / 2);
+        pts.push(new THREE.Vector2(Math.max(Math.cos(a) * 9.8 * (1 - 0.14 * Math.pow(t, 2.4)), 0.02), Math.sin(a) * 14.2 + Math.pow(t, 2.2) * 1.4));
+      }
+      const greenDomeMesh = new THREE.Mesh(new THREE.LatheGeometry(pts, 40), matGreenDome);
+      greenDomeMesh.position.y = 10.8; greenDomeMesh.castShadow = true; domeGroup.add(greenDomeMesh);
+
+      const finialStem = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.35, 3.8, 12), matGoldFinial);
+      finialStem.position.y = 27.6; domeGroup.add(finialStem);
+      domeGroup.position.set(38, 1.4 + hallH + 1.2, 30);
+      madinahGroup.add(domeGroup);
+
+      // Minarets
+      function createMinaret(x, z, s = 1.0) {
+        const m = new THREE.Group();
+        const base = new THREE.Mesh(new THREE.BoxGeometry(6.8, 22 * s, 6.8), matMarbleWall); base.position.y = 11 * s; base.castShadow = true; m.add(base);
+        const oct = new THREE.Mesh(new THREE.CylinderGeometry(2.8, 3.1, 20 * s, 8), matMarbleWall); oct.position.y = 32 * s; oct.castShadow = true; m.add(oct);
+        const cyl = new THREE.Mesh(new THREE.CylinderGeometry(2.1, 2.4, 17 * s, 12), matMarbleWall); cyl.position.y = 50.5 * s; cyl.castShadow = true; m.add(cyl);
+        const cap = new THREE.Mesh(new THREE.ConeGeometry(2.3, 10 * s, 12), matDarkGranite); cap.position.y = 64.5 * s; m.add(cap);
+        const lamp = new THREE.PointLight(0xffe6ba, 0, 65, 2); lamp.position.set(x, 44 * s, z); nightGroup.add(lamp);
+        m.position.set(x, 0, z); madinahGroup.add(m);
+      }
+      [[-78,68,1],[78,68,1],[-78,-68,1],[78,-68,1],[-30,-68,0.92],[30,-68,0.92],[-78,0,0.95],[78,0,0.95],[-30,68,0.92],[44,48,0.88]].forEach(([x,z,s]) => createMinaret(x,z,s));
+      madinahGroup.add(nightGroup);
+
+      // Giant Courtyard Umbrellas
+      function createUmbrella(x, z) {
+        const u = new THREE.Group();
+        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.72, 13.5, 8), matMarbleWall);
+        pole.position.y = 6.75; pole.castShadow = true; u.add(pole);
+        const canopyGeo = new THREE.CylinderGeometry(11.8, 0.8, 3.2, 4); canopyGeo.rotateY(Math.PI / 4);
+        const canopy = new THREE.Mesh(canopyGeo, matUmbrellaFabric); canopy.position.y = 14.2; canopy.castShadow = true; u.add(canopy);
+        const trim = new THREE.Mesh(new THREE.BoxGeometry(16.6, 0.28, 16.6), matUmbrellaTrim); trim.position.y = 15.8; u.add(trim);
+        u.position.set(x, 0, z); madinahGroup.add(u);
+      }
+      for (let ux = -96; ux <= 96; ux += 24) for (let uz = 92; uz <= 116; uz += 24) { if (Math.abs(ux) < 12 && uz < 100) continue; createUmbrella(ux, uz); }
+      for (let uz = -60; uz <= 60; uz += 24) { if (Math.abs(uz) < 14) continue; createUmbrella(-106, uz); createUmbrella(106, uz); }
+
+      // Drinking Water Stations
+      const tapMat = new THREE.MeshStandardMaterial({ color: 0x7a7e82, roughness: 0.4, metalness: 0.6 });
+      [[-48, 86], [48, 86], [-92, 30], [92, 30], [0, -84]].forEach(([wx, wz]) => {
+        const ws = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 2.8, 1.3, 10), matCreamStone);
+        ws.position.set(wx, 0.65, wz); madinahGroup.add(ws);
+        const cap = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.6, 0.9, 10), tapMat);
+        cap.position.set(wx, 1.65, wz); madinahGroup.add(cap);
+        waterStations.push({ region: 'madinah', x: wx, z: wz });
+      });
+
+      // Surrounding Madinah Buildings
+      [[-220,-180,46,42,34],[-155,-200,52,48,36],[0,-215,58,44,34],[160,-198,52,46,36],[225,-155,42,38,48],[232,10,40,42,50],[220,175,44,40,44],[-232,-15,40,36,52],[-220,155,46,38,44]].forEach(([x,z,w,h,d]) => {
+        const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), matBldg);
+        b.position.set(x, h / 2 - 0.5, z); b.castShadow = true; madinahGroup.add(b);
+      });
+
+      scene.add(madinahGroup);
+    }
+
+    function buildMakkah() {
+      const marbleTex = createMarbleTexture();
+      const wallTex = createWallTexture();
+      const bldgTex = createBuildingWindowTexture();
+
+      const matMarble = new THREE.MeshStandardMaterial({ map: marbleTex, color: 0xf4f1eb, roughness: 0.48 });
+      const matWall = new THREE.MeshStandardMaterial({ map: wallTex, color: 0xe6dfd2, roughness: 0.68 });
+      const matKaaba = new THREE.MeshStandardMaterial({ color: 0x16171a, roughness: 0.88 });
+      const matGold = new THREE.MeshStandardMaterial({ color: 0xc2a152, roughness: 0.42, metalness: 0.68 });
+      const matGranite = new THREE.MeshStandardMaterial({ color: 0x5c5852, roughness: 0.6 });
+      const matContext = new THREE.MeshStandardMaterial({ map: bldgTex, color: 0xdccfb9, roughness: 0.82 });
+
+      const mataf = new THREE.Mesh(new THREE.BoxGeometry(580, 1, 580), matMarble);
+      mataf.position.y = -0.5; mataf.receiveShadow = true; makkahGroup.add(mataf);
+
+      const outerGround = new THREE.Mesh(new THREE.PlaneGeometry(2400, 2400), new THREE.MeshStandardMaterial({ color: 0xbda98e, roughness: 0.96 }));
+      outerGround.rotation.x = -Math.PI / 2; outerGround.position.y = -0.6; makkahGroup.add(outerGround);
+
+      // The Kaaba & Kiswah Belt
+      const kaaba = new THREE.Mesh(new THREE.BoxGeometry(11.5, 13.1, 12.8), matKaaba);
+      kaaba.position.y = 6.55; kaaba.castShadow = true; makkahGroup.add(kaaba);
+      const band = new THREE.Mesh(new THREE.BoxGeometry(11.65, 1.05, 12.95), matGold);
+      band.position.y = 9.2; makkahGroup.add(band);
+
+      const hatim = new THREE.Mesh(new THREE.TorusGeometry(6.2, 0.45, 8, 24, Math.PI), matMarble);
+      hatim.rotation.x = Math.PI / 2; hatim.position.set(0, 0.55, -8.5); makkahGroup.add(hatim);
+
+      // Circular Masjid al-Haram Colonnade
+      const ringR = 68;
+      for (let i = 0; i < 32; i++) {
+        const ang = (i / 32) * Math.PI * 2;
+        const bx = Math.cos(ang) * ringR, bz = Math.sin(ang) * ringR;
+        const blk = new THREE.Mesh(new THREE.BoxGeometry(15, 16, 18), matWall);
+        blk.position.set(bx, 8, bz); blk.rotation.y = -ang + Math.PI / 2; blk.castShadow = true; makkahGroup.add(blk);
+      }
+
+      // Minarets
+      [0, 1.25, 2.65, 3.6, 4.7, 5.65].forEach(ang => {
+        const mx = Math.cos(ang) * (ringR + 10), mz = Math.sin(ang) * (ringR + 10);
+        const shaft = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 3.4, 72, 10), matMarble);
+        shaft.position.set(mx, 36, mz); shaft.castShadow = true; makkahGroup.add(shaft);
+        const cap = new THREE.Mesh(new THREE.ConeGeometry(2.5, 10, 10), matGranite);
+        cap.position.set(mx, 77, mz); makkahGroup.add(cap);
+      });
+
+      // Clock Tower Silhouette
+      const clockBase = new THREE.Mesh(new THREE.BoxGeometry(46, 165, 42), matContext);
+      clockBase.position.set(0, 82.5, -175); makkahGroup.add(clockBase);
+      const clockSpire = new THREE.Mesh(new THREE.ConeGeometry(12, 48, 8), matGranite);
+      clockSpire.position.set(0, 189, -175); makkahGroup.add(clockSpire);
+
+      [[28, 32], [-28, 32], [32, -28], [-32, -28]].forEach(([wx, wz]) => {
+        const ws = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.4, 1.3, 10), matMarble);
+        ws.position.set(wx, 0.65, wz); makkahGroup.add(ws);
+        waterStations.push({ region: 'makkah', x: wx, z: wz });
+      });
+
+      makkahGroup.visible = false;
+      scene.add(makkahGroup);
+    }
+
+    function createNPC(type, x, z) {
+      const g = new THREE.Group();
+      const palette = {
+        visitor: [0xeeeeee, 0x3b444e, 0x7c7468],
+        praying: [0xf2f0eb, 0x5c646d],
+        drinking: [0xe6e2d8, 0x485665],
+        child: [0x6e8599, 0x8f7e6c, 0xd8d2c5],
+        security: [0x2c362e],
+        family: [0xeae6dc, 0x333840]
+      }[type] || [0xeeeeee];
+      const bodyColor = palette[Math.floor(Math.random() * palette.length)];
+      const isChild = type === 'child', scale = isChild ? 0.66 : 1.0;
+
+      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.24 * scale, 0.31 * scale, 1.15 * scale, 6), new THREE.MeshStandardMaterial({ color: bodyColor, roughness: 0.9 }));
+      body.position.y = 0.72 * scale; g.add(body);
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.18 * scale, 7, 7), new THREE.MeshStandardMaterial({ color: 0xc9a68a, roughness: 0.85 }));
+      head.position.y = 1.48 * scale; g.add(head);
+      const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.06 * scale, 0.06 * scale, 0.55 * scale, 5), new THREE.MeshStandardMaterial({ color: bodyColor, roughness: 0.9 }));
+      arm.position.set(0.28 * scale, 1.05 * scale, 0); g.add(arm);
+
+      g.position.set(x, 0, z);
+      npcGroup.add(g);
+      const angle = Math.random() * Math.PI * 2;
+      return {
+        mesh: g, head, arm, body, type, scale,
+        speed: isChild ? 2.4 : (type === 'security' ? 1.8 : 1.4 + Math.random()),
+        targetX: x + Math.cos(angle) * 28, targetZ: z + Math.sin(angle) * 28,
+        phase: Math.random() * Math.PI * 2
+      };
+    }
+
+    function spawnNPCsForRegion(region) {
+      while (npcGroup.children.length > 0) npcGroup.remove(npcGroup.children[0]);
+      npcList = [];
+      if (region === 'madinah') {
+        for (let i = 0; i < 40; i++) npcList.push(createNPC('visitor', (Math.random() - 0.5) * 200, 82 + Math.random() * 65));
+        for (let r = 0; r < 2; r++) for (let c = -5; c <= 5; c++) npcList.push(createNPC('praying', c * 6.5, 78 + r * 4.5));
+        for (let i = 0; i < 12; i++) {
+          const fx = (Math.random() - 0.5) * 150, fz = 92 + Math.random() * 48;
+          npcList.push(createNPC('family', fx, fz)); npcList.push(createNPC('child', fx + 1.3, fz + 0.6));
+        }
+        waterStations.filter(w => w.region === 'madinah').forEach(w => { for (let i = 0; i < 3; i++) npcList.push(createNPC('drinking', w.x + (Math.random() - 0.5) * 5, w.z + (Math.random() - 0.5) * 5)); });
+        [[-14,72],[14,72],[-80,0],[80,0]].forEach(([sx,sz]) => npcList.push(createNPC('security', sx, sz)));
+      } else {
+        for (let i = 0; i < 60; i++) {
+          const r = 18 + Math.random() * 34, a = Math.random() * Math.PI * 2;
+          const n = createNPC('visitor', Math.cos(a) * r, Math.sin(a) * r);
+          n.tawafRadius = r; n.tawafAngle = a; npcList.push(n);
+        }
+        for (let i = 0; i < 10; i++) { const a = (i / 10) * Math.PI * 2; npcList.push(createNPC('security', Math.cos(a) * 58, Math.sin(a) * 58)); }
+        for (let i = 0; i < 8; i++) { const a = Math.random() * Math.PI * 2; npcList.push(createNPC('child', Math.cos(a) * 44, Math.sin(a) * 44)); }
+      }
+      document.getElementById('npc-count-display').textContent = npcList.length;
+    }
+
+    function updateNPCs(dt, time) {
+      npcList.forEach(n => {
+        const distDrone = Math.hypot(drone.position.x - n.mesh.position.x, drone.position.z - n.mesh.position.z);
+        if (n.type === 'praying') {
+          const c = (Math.sin(time * 0.45 + n.phase) + 1) * 0.5;
+          n.body.rotation.x = c > 0.6 ? 0.65 : 0;
+          n.body.position.y = (c > 0.6 ? 0.52 : 0.72) * n.scale;
+          n.head.position.y = (c > 0.6 ? 1.15 : 1.48) * n.scale;
+        } else if (n.type === 'drinking') {
+          n.arm.rotation.x = Math.sin(time * 1.4 + n.phase) > 0.2 ? -1.4 : -0.2;
+        } else if (currentRegion === 'makkah' && n.tawafRadius) {
+          n.tawafAngle += (n.speed / n.tawafRadius) * dt;
+          n.mesh.position.x = Math.cos(n.tawafAngle) * n.tawafRadius;
+          n.mesh.position.z = Math.sin(n.tawafAngle) * n.tawafRadius;
+          n.mesh.rotation.y = -n.tawafAngle;
+        } else if (n.type === 'visitor' || n.type === 'family' || n.type === 'child') {
+          const tx = n.targetX - n.mesh.position.x, tz = n.targetZ - n.mesh.position.z, dist = Math.hypot(tx, tz);
+          if (dist < 2) {
+            const ang = Math.random() * Math.PI * 2;
+            n.targetX = THREE.MathUtils.clamp(n.mesh.position.x + Math.cos(ang) * 32, -130, 130);
+            n.targetZ = THREE.MathUtils.clamp(n.mesh.position.z + Math.sin(ang) * 32, 80, 155);
+          } else {
+            n.mesh.position.x += (tx / dist) * n.speed * dt;
+            n.mesh.position.z += (tz / dist) * n.speed * dt;
+            n.mesh.rotation.y = Math.atan2(tx, tz);
+          }
+          n.mesh.position.y = Math.abs(Math.sin(time * 5 + n.phase)) * 0.08;
+        }
+        if (n.type === 'child' && distDrone < 55 && drone.position.y < 60) {
+          n.arm.rotation.x = -2.35; n.head.rotation.x = -0.55;
+        } else if (n.type !== 'drinking') {
+          n.arm.rotation.x = THREE.MathUtils.lerp(n.arm.rotation.x, 0, dt * 4);
+          n.head.rotation.x = THREE.MathUtils.lerp(n.head.rotation.x, 0, dt * 4);
+        }
+      });
+    }
+
+    function switchRegion(targetRegion) {
+      if (targetRegion === currentRegion) return;
+      const ov = document.getElementById('travel-overlay');
+      document.getElementById('travel-title').textContent = targetRegion === 'makkah' ? 'Traveling to Makkah' : 'Traveling to Madinah';
+      ov.style.opacity = '1';
+      setTimeout(() => {
+        currentRegion = targetRegion;
+        madinahGroup.visible = (targetRegion === 'madinah');
+        makkahGroup.visible = (targetRegion === 'makkah');
+        document.getElementById('btn-region-madinah').classList.toggle('active', targetRegion === 'madinah');
+        document.getElementById('btn-region-makkah').classList.toggle('active', targetRegion === 'makkah');
+        document.getElementById('hud-region-title').textContent = targetRegion === 'makkah' ? 'Makkah — Masjid al-Haram' : 'Madinah — Masjid an-Nabawi';
+        spawnNPCsForRegion(targetRegion);
+        if (targetRegion === 'makkah') {
+          drone.position.set(86, 52, 92);
+          drone.targetYaw = THREE.MathUtils.degToRad(42);
+          drone.targetPitch = THREE.MathUtils.degToRad(-24);
+        } else {
+          goToPreset(0, true);
+        }
+        setTimeout(() => { ov.style.opacity = '0'; }, 300);
+      }, 400);
+    }
+
+    function setupLighting() {
+      hemiLight = new THREE.HemisphereLight(0xcbe0f5, 0x9b9282, 0.72); scene.add(hemiLight);
+      sunLight = new THREE.DirectionalLight(0xfff5e4, 1.85);
+      sunLight.position.set(160, 145, 110); sunLight.castShadow = true;
+      sunLight.shadow.mapSize.width = 2048; sunLight.shadow.mapSize.height = 2048;
+      sunLight.shadow.camera.near = 20; sunLight.shadow.camera.far = 520;
+      const d = 195; sunLight.shadow.camera.left = -d; sunLight.shadow.camera.right = d; sunLight.shadow.camera.top = d; sunLight.shadow.camera.bottom = -d;
+      sunLight.shadow.bias = -0.0004; scene.add(sunLight);
+      fillLight = new THREE.DirectionalLight(0xb9cde0, 0.25); fillLight.position.set(-120, 60, -100); scene.add(fillLight);
+    }
+
+    function applyEnvironment(envKey) {
+      currentEnv = envKey;
+      const e = ENV_PRESETS[envKey];
+      skyMat.uniforms.topColor.value.setHex(e.skyTop);
+      skyMat.uniforms.bottomColor.value.setHex(e.skyHorizon);
+      scene.fog = new THREE.FogExp2(e.fogColor, e.fogDensity);
+      sunLight.color.setHex(e.sunColor); sunLight.intensity = e.sunIntensity; sunLight.position.copy(e.sunPos);
+      hemiLight.color.setHex(e.hemiSky); hemiLight.groundColor.setHex(e.hemiGround); hemiLight.intensity = e.hemiIntensity;
+      fillLight.intensity = e.fillIntensity; renderer.toneMappingExposure = e.exposure;
+      nightGroup.children.forEach(l => { l.intensity = e.nightLights * 2.2; });
+      document.querySelectorAll('.env-btn').forEach(btn => btn.classList.toggle('active', btn.dataset.env === envKey));
+    }
+
+    function goToPreset(index, instant = false) {
+      currentPresetIdx = index;
+      const p = CAMERA_PRESETS[index];
+      document.getElementById('hud-mode-label').textContent = p.name;
+      document.querySelectorAll('.preset-btn').forEach(btn => btn.classList.toggle('active', parseInt(btn.dataset.preset) === index));
+      const dir = new THREE.Vector3().subVectors(p.lookAt, p.pos).normalize();
+      const targetPitch = Math.asin(THREE.MathUtils.clamp(dir.y, -0.95, 0.95));
+      const targetYaw = Math.atan2(-dir.x, -dir.z);
+      if (instant) {
+        drone.position.copy(p.pos); drone.yaw = drone.targetYaw = targetYaw; drone.pitch = drone.targetPitch = targetPitch;
+        drone.fov = drone.targetFov = p.fov; drone.transitioning = false;
+        camera.fov = drone.fov; camera.updateProjectionMatrix(); return;
+      }
+      drone.transitioning = true; drone.transitionTime = 0;
+      drone.startPos.copy(drone.position); drone.endPos.copy(p.pos);
+      drone.startYaw = drone.yaw; drone.endYaw = targetYaw;
+      drone.startPitch = drone.pitch; drone.endPitch = targetPitch;
+      drone.startFov = drone.fov; drone.endFov = p.fov; drone.velocity.set(0, 0, 0);
+    }
+
+    const mmCtx = document.getElementById('minimap').getContext('2d');
+    function updateMinimap() {
+      const w = 110, h = 110, scale = w / 360, cx = w / 2, cy = h / 2;
+      mmCtx.clearRect(0, 0, w, h); mmCtx.fillStyle = 'rgba(10,14,18,0.85)'; mmCtx.fillRect(0, 0, w, h);
+      mmCtx.strokeStyle = 'rgba(255,255,255,0.18)'; mmCtx.strokeRect(cx - 115 * scale, cy - 115 * scale, 230 * scale, 230 * scale);
+      if (currentRegion === 'madinah') {
+        mmCtx.fillStyle = 'rgba(230,224,210,0.35)'; mmCtx.fillRect(cx - 74 * scale, cy - 64 * scale, 148 * scale, 128 * scale);
+        mmCtx.fillStyle = '#3a7d58'; mmCtx.beginPath(); mmCtx.arc(cx + 38 * scale, cy + 30 * scale, 5, 0, Math.PI * 2); mmCtx.fill();
+      } else {
+        mmCtx.fillStyle = '#111'; mmCtx.fillRect(cx - 5, cy - 5, 10, 10);
+      }
+      const dx = cx + drone.position.x * scale, dy = cy + drone.position.z * scale;
+      mmCtx.fillStyle = '#60a5fa'; mmCtx.beginPath(); mmCtx.arc(dx, dy, 3, 0, Math.PI * 2); mmCtx.fill();
+    }
+
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      document.getElementById('toast-msg').textContent = msg;
+      t.classList.remove('opacity-0');
+      setTimeout(() => t.classList.add('opacity-0'), 2000);
+    }
+
+    function togglePause() {
+      isPaused = !isPaused;
+      const ov = document.getElementById('start-overlay');
+      if (isPaused) {
+        document.getElementById('overlay-title').textContent = 'Exploration Paused';
+        document.getElementById('btn-start').innerHTML = '<i class="fa-solid fa-play mr-2 text-xs"></i> Resume Exploration';
+        ov.classList.remove('hidden');
+      } else ov.classList.add('hidden');
+    }
+
+    function setupEvents() {
+      window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+      window.addEventListener('keydown', e => {
+        keys[e.code] = true;
+        if (e.code === 'KeyR') goToPreset(0);
+        if (e.code === 'KeyC') goToPreset((currentPresetIdx + 1) % CAMERA_PRESETS.length);
+        if (e.code === 'KeyP') togglePause();
+        if (e.code === 'KeyH') {
+          hoverLocked = !hoverLocked;
+          document.getElementById('btn-hover').classList.toggle('active', hoverLocked);
+          showToast(hoverLocked ? 'Hover Altitude Lock ON' : 'Hover Altitude Lock OFF');
+        }
+      });
+      window.addEventListener('keyup', e => { keys[e.code] = false; });
+
+      canvas.addEventListener('pointerdown', e => { if (!isPaused) { isDragging = true; lastPointerX = e.clientX; lastPointerY = e.clientY; drone.transitioning = false; } });
+      window.addEventListener('pointermove', e => {
+        if (!isDragging || isPaused) return;
+        drone.targetYaw -= (e.clientX - lastPointerX) * 0.0042;
+        drone.targetPitch = THREE.MathUtils.clamp(drone.targetPitch - (e.clientY - lastPointerY) * 0.0042, -Math.PI / 2.1, Math.PI / 2.4);
+        lastPointerX = e.clientX; lastPointerY = e.clientY;
+      });
+      window.addEventListener('pointerup', () => { isDragging = false; });
+      canvas.addEventListener('wheel', e => { e.preventDefault(); drone.targetFov = THREE.MathUtils.clamp(drone.targetFov + e.deltaY * 0.03, 24, 78); }, { passive: false });
+
+      const joyZone = document.getElementById('joystick-zone'), joyKnob = document.getElementById('joystick-knob');
+      let joyActive = false, joyCenter = { x: 0, y: 0 };
+      joyZone.addEventListener('touchstart', e => { e.preventDefault(); const r = joyZone.getBoundingClientRect(); joyCenter = { x: r.left + r.width / 2, y: r.top + r.height / 2 }; joyActive = true; drone.transitioning = false; }, { passive: false });
+      joyZone.addEventListener('touchmove', e => {
+        if (!joyActive) return; e.preventDefault();
+        const t = e.touches[0]; let dx = t.clientX - joyCenter.x, dy = t.clientY - joyCenter.y;
+        const dist = Math.hypot(dx, dy), maxR = 36;
+        if (dist > maxR) { dx = (dx / dist) * maxR; dy = (dy / dist) * maxR; }
+        joyKnob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
+        mobileInput.x = dx / maxR; mobileInput.y = dy / maxR;
+      }, { passive: false });
+      joyZone.addEventListener('touchend', () => { joyActive = false; mobileInput.x = 0; mobileInput.y = 0; joyKnob.style.transform = 'translate(-50%, -50%)'; });
+
+      document.getElementById('btn-ascend').addEventListener('touchstart', e => { e.preventDefault(); mobileInput.up = true; });
+      document.getElementById('btn-ascend').addEventListener('touchend', () => { mobileInput.up = false; });
+      document.getElementById('btn-descend').addEventListener('touchstart', e => { e.preventDefault(); mobileInput.down = true; });
+      document.getElementById('btn-descend').addEventListener('touchend', () => { mobileInput.down = false; });
+
+      document.getElementById('btn-start').addEventListener('click', () => { isPaused = false; document.getElementById('start-overlay').classList.add('hidden'); });
+      document.getElementById('btn-pause').addEventListener('click', togglePause);
+      document.getElementById('btn-reset').addEventListener('click', () => goToPreset(0));
+      document.getElementById('btn-region-madinah').addEventListener('click', () => switchRegion('madinah'));
+      document.getElementById('btn-region-makkah').addEventListener('click', () => switchRegion('makkah'));
+      document.getElementById('btn-hover').addEventListener('click', () => {
+        hoverLocked = !hoverLocked; document.getElementById('btn-hover').classList.toggle('active', hoverLocked);
+        showToast(hoverLocked ? 'Hover Altitude Lock ON' : 'Hover Altitude Lock OFF');
+      });
+      document.getElementById('speed-slider').addEventListener('input', e => {
+        drone.maxSpeed = Number(e.target.value) * 1.6; drone.accel = Number(e.target.value) * 1.25;
+      });
+      document.getElementById('btn-screenshot').addEventListener('click', () => {
+        renderer.render(scene, camera);
+        const a = document.createElement('a'); a.download = `${currentRegion}-${Date.now()}.png`; a.href = canvas.toDataURL('image/png'); a.click();
+        showToast('Screenshot captured');
+      });
+      document.getElementById('btn-record').addEventListener('click', () => {
+        isRecording = !isRecording;
+        const ind = document.getElementById('rec-indicator');
+        if (isRecording) { recStartTime = performance.now(); ind.classList.remove('hidden'); ind.classList.add('flex'); showToast('Recording started'); }
+        else { ind.classList.add('hidden'); ind.classList.remove('flex'); showToast('Recording stopped'); }
+      });
+      document.querySelectorAll('.preset-btn').forEach(btn => btn.addEventListener('click', () => goToPreset(parseInt(btn.dataset.preset))));
+      document.querySelectorAll('.env-btn').forEach(btn => btn.addEventListener('click', () => applyEnvironment(btn.dataset.env)));
+      document.getElementById('quality-select').addEventListener('change', e => {
+        const q = e.target.value;
+        renderer.setPixelRatio(q === 'low' ? 1 : (q === 'medium' ? Math.min(window.devicePixelRatio, 1.5) : Math.min(window.devicePixelRatio, 2)));
+        showToast(`Graphics: ${q.toUpperCase()}`);
+      });
+    }
+
+    function updateDrone(dt) {
+      if (drone.transitioning) {
+        drone.transitionTime += dt;
+        const t = Math.min(drone.transitionTime / drone.transitionDuration, 1), ease = 1 - Math.pow(1 - t, 3);
+        drone.position.lerpVectors(drone.startPos, drone.endPos, ease);
+        drone.yaw = drone.targetYaw = THREE.MathUtils.lerp(drone.startYaw, drone.endYaw, ease);
+        drone.pitch = drone.targetPitch = THREE.MathUtils.lerp(drone.startPitch, drone.endPitch, ease);
+        drone.fov = drone.targetFov = THREE.MathUtils.lerp(drone.startFov, drone.endFov, ease);
+        if (t >= 1) drone.transitioning = false;
+      } else if (!isPaused) {
+        const forward = (keys['KeyW'] ? 1 : 0) - (keys['KeyS'] ? 1 : 0) - mobileInput.y;
+        const strafe = (keys['KeyD'] ? 1 : 0) - (keys['KeyA'] ? 1 : 0) + mobileInput.x;
+        const up = hoverLocked ? 0 : (keys['Space'] ? 1 : 0) - (keys['ShiftLeft'] || keys['ShiftRight'] ? 1 : 0) + (mobileInput.up ? 1 : 0) - (mobileInput.down ? 1 : 0);
+        const fwdVec = new THREE.Vector3(-Math.sin(drone.yaw), 0, -Math.cos(drone.yaw));
+        const rightVec = new THREE.Vector3(Math.cos(drone.yaw), 0, -Math.sin(drone.yaw));
+        const accelVec = new THREE.Vector3().addScaledVector(fwdVec, forward).addScaledVector(rightVec, strafe); accelVec.y = up;
+        if (accelVec.lengthSq() > 0) { accelVec.normalize().multiplyScalar(drone.accel * dt); drone.velocity.add(accelVec); }
+        drone.velocity.multiplyScalar(Math.max(0, 1 - drone.drag * dt));
+        if (hoverLocked) drone.velocity.y = 0;
+        if (drone.velocity.length() > drone.maxSpeed) drone.velocity.setLength(drone.maxSpeed);
+        drone.position.addScaledVector(drone.velocity, dt);
+        drone.position.y = THREE.MathUtils.clamp(drone.position.y, 3.0, 290);
+        drone.position.x = THREE.MathUtils.clamp(drone.position.x, -750, 750);
+        drone.position.z = THREE.MathUtils.clamp(drone.position.z, -750, 750);
+        drone.yaw = THREE.MathUtils.lerp(drone.yaw, drone.targetYaw, Math.min(1, dt * 8));
+        drone.pitch = THREE.MathUtils.lerp(drone.pitch, drone.targetPitch, Math.min(1, dt * 8));
+        drone.roll = THREE.MathUtils.lerp(drone.roll, -strafe * 0.045, Math.min(1, dt * 6));
+      }
+
+      drone.fov = THREE.MathUtils.lerp(drone.fov, drone.targetFov, Math.min(1, dt * 7));
+      if (Math.abs(camera.fov - drone.fov) > 0.05) { camera.fov = drone.fov; camera.updateProjectionMatrix(); }
+      camera.position.copy(drone.position);
+      camera.quaternion.setFromEuler(new THREE.Euler(drone.pitch, drone.yaw, drone.roll, 'YXZ'));
+
+      document.getElementById('tel-alt').textContent = `${drone.position.y.toFixed(1)}m`;
+      document.getElementById('tel-hdg').textContent = `${Math.round(((-THREE.MathUtils.radToDeg(drone.yaw)) % 360 + 360) % 360)}°`;
+      document.getElementById('tel-pitch').textContent = `${Math.round(THREE.MathUtils.radToDeg(drone.pitch))}°`;
+      document.getElementById('tel-spd').textContent = `${drone.velocity.length().toFixed(1)} m/s`;
+      document.getElementById('tel-zoom').textContent = `${Math.round(drone.fov)}°`;
+      if (isRecording) {
+        const s = Math.floor((performance.now() - recStartTime) / 1000);
+        document.getElementById('rec-timer').textContent = `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+      }
+      batteryLevel = Math.max(12, batteryLevel - dt * 0.008);
+      document.getElementById('battery-pct').textContent = `${Math.round(batteryLevel)}%`;
+      updateMinimap();
+    }
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+      cloudsGroup.children.forEach((c, i) => { c.position.x += dt * (1.2 + (i % 3) * 0.35); if (c.position.x > 360) c.position.x = -360; });
+      updateNPCs(dt, clock.elapsedTime);
+      updateDrone(dt);
+      renderer.render(scene, camera);
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      try {
+        const bar = document.getElementById('loading-bar'), txt = document.getElementById('loading-text');
+        renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
+
+        bar.style.width = '40%'; txt.textContent = 'Building sky & lighting...';
+        scene = new THREE.Scene();
+        camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.5, 1600);
+        createSkyDome(); createClouds(); setupLighting();
+
+        bar.style.width = '75%'; txt.textContent = 'Building Madinah, Makkah & NPCs...';
+        buildMadinah(); buildMakkah();
+        scene.add(npcGroup); spawnNPCsForRegion('madinah');
+        applyEnvironment('morning'); goToPreset(0, true); setupEvents();
+
+        bar.style.width = '100%'; txt.textContent = 'Ready!';
+        setTimeout(() => {
+          const ls = document.getElementById('loading-screen');
+          ls.style.opacity = '0';
+          setTimeout(() => { ls.style.display = 'none'; document.getElementById('start-overlay').classList.remove('hidden'); }, 500);
+        }, 250);
+        animate();
+      } catch (err) {
+        console.error(err);
+        document.getElementById('loading-text').textContent = 'Error: ' + err.message;
+      }
+    });
+  </script>
+</body>
+</html>
